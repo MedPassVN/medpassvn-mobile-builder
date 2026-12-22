@@ -32,7 +32,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  SOURCE_REPO: congminh1254/medpassvn-mobile
+  SOURCE_REPO: medpassvn/medpassvn-mobile
 
 jobs:
   validate:
