@@ -180,6 +180,7 @@ jobs:
           BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
           BUILD_CERTIFICATE_PASSWORD: ${{ secrets.BUILD_CERTIFICATE_PASSWORD }}
           BUILD_PROVISION_PROFILE_BASE64: ${{ secrets.BUILD_PROVISION_PROFILE_BASE64 }}
+          BUILD_WIDGET_PROVISION_PROFILE_BASE64: ${{ secrets.BUILD_WIDGET_PROVISION_PROFILE_BASE64 }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
           CERTIFICATE_PATH=$RUNNER_TEMP/build_certificate.p12
@@ -204,6 +205,19 @@ jobs:
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
           cp "$PP_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/"$UUID".mobileprovision
 
+          # The QuestsWidget extension (vn.medpass.mobile.QuestsWidget) has its own
+          # App ID, so it needs its own App Store profile. fastlane reads its UUID
+          # from WIDGET_PROVISIONING_PROFILE_UUID.
+          if [ -z "$BUILD_WIDGET_PROVISION_PROFILE_BASE64" ]; then
+            echo "::error::Missing secret BUILD_WIDGET_PROVISION_PROFILE_BASE64 (App Store profile of vn.medpass.mobile.QuestsWidget)"
+            exit 1
+          fi
+          WIDGET_PP_PATH=$RUNNER_TEMP/widget_pp.mobileprovision
+          echo -n "$BUILD_WIDGET_PROVISION_PROFILE_BASE64" | base64 --decode -o "$WIDGET_PP_PATH"
+          WIDGET_UUID=$(security cms -D -i "$WIDGET_PP_PATH" | grep -aA1 "UUID" | grep -oE "[-a-zA-Z0-9]{36}" || true)
+          echo "WIDGET_PROVISIONING_PROFILE_UUID=$WIDGET_UUID" >> "$GITHUB_ENV"
+          cp "$WIDGET_PP_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/"$WIDGET_UUID".mobileprovision
+
       - name: Build IPA and Upload to TestFlight
         working-directory: ios
         env:
@@ -219,5 +233,5 @@ jobs:
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" 2>/dev/null || true
-          rm -f "$RUNNER_TEMP/build_certificate.p12" "$RUNNER_TEMP/build_pp.mobileprovision"
+          rm -f "$RUNNER_TEMP/build_certificate.p12" "$RUNNER_TEMP/build_pp.mobileprovision" "$RUNNER_TEMP/widget_pp.mobileprovision"
           rm -f ~/Library/MobileDevice/Provisioning\ Profiles/*.mobileprovision
